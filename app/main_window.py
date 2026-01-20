@@ -6,8 +6,8 @@ from PySide6.QtWidgets import (
     QLabel, QMessageBox, QMenu, QStatusBar, QCheckBox,
     QGroupBox
 )
-from PySide6.QtGui import QUndoStack, QAction, QKeySequence
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QUndoStack, QAction, QKeySequence, QDesktopServices
+from PySide6.QtCore import Qt, QTimer, QUrl
 
 from app.model.file_list_model import FileListModel
 from app.view.file_list_view import FileListView
@@ -316,7 +316,7 @@ class MainWindow(QMainWindow):
         # Ensure proper extension
         path = Path(output_path)
         if path.suffix.lower() not in (".hwp", ".hwpx"):
-            output_path = str(path.with_suffix(".hwp"))
+            output_path = str(path.with_suffix(".hwpx"))
 
         # Get merge options from checkboxes
         options = MergeOptions(
@@ -371,13 +371,7 @@ class MainWindow(QMainWindow):
         self._update_ui_state()
 
         if result.success:
-            QMessageBox.information(
-                self,
-                "Merge Complete",
-                f"Successfully merged {result.files_merged} files.\n\n"
-                f"Time: {elapsed_str}\n\n"
-                f"Saved to:\n{result.output_path}"
-            )
+            self._show_success_dialog(result, elapsed_str)
         else:
             error_msg = result.error_message or "Unknown error"
             if result.failed_file:
@@ -391,6 +385,54 @@ class MainWindow(QMainWindow):
                 "Merge Failed",
                 error_msg
             )
+
+    def _show_success_dialog(self, result: MergeResult, elapsed_str: str):
+        """Show success dialog with options to open folder and clear list."""
+        msg_box = QMessageBox(self)
+        msg_box.setWindowTitle("Merge Complete")
+        msg_box.setIcon(QMessageBox.Information)
+        msg_box.setText(
+            f"Successfully merged {result.files_merged} files.\n\n"
+            f"Time: {elapsed_str}\n\n"
+            f"Saved to:\n{result.output_path}"
+        )
+
+        # Add custom buttons
+        open_folder_btn = msg_box.addButton("Open Folder", QMessageBox.ActionRole)
+        clear_list_btn = msg_box.addButton("Clear List", QMessageBox.ActionRole)
+        close_btn = msg_box.addButton("Close", QMessageBox.RejectRole)
+
+        msg_box.exec()
+
+        clicked = msg_box.clickedButton()
+
+        if clicked == open_folder_btn:
+            # Open the folder containing the output file
+            folder_path = Path(result.output_path).parent
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder_path)))
+            # Ask if user wants to clear the list
+            self._ask_clear_list()
+
+        elif clicked == clear_list_btn:
+            # Clear the file list
+            self._clear_list_without_confirm()
+
+    def _ask_clear_list(self):
+        """Ask user if they want to clear the list for next merge."""
+        reply = QMessageBox.question(
+            self,
+            "Clear List",
+            "Clear the file list for next merge?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes
+        )
+        if reply == QMessageBox.Yes:
+            self._clear_list_without_confirm()
+
+    def _clear_list_without_confirm(self):
+        """Clear the file list without confirmation."""
+        self._model.clear()
+        self._undo_stack.clear()
 
     def closeEvent(self, event):
         if self._merge_controller.is_running:
