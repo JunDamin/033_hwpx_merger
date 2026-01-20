@@ -58,29 +58,41 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._view)
 
         # Progress area
-        progress_layout = QHBoxLayout()
+        progress_layout = QVBoxLayout()
+
+        # Progress bar row
+        progress_bar_layout = QHBoxLayout()
 
         # Spinner label
         self._spinner_label = QLabel("")
         self._spinner_label.setFixedWidth(20)
         self._spinner_label.setVisible(False)
-        progress_layout.addWidget(self._spinner_label)
+        progress_bar_layout.addWidget(self._spinner_label)
 
-        # Progress info (file count and elapsed time)
-        self._progress_label = QLabel("")
-        progress_layout.addWidget(self._progress_label)
-
-        progress_layout.addStretch()
+        # Progress bar
+        self._progress_bar = QProgressBar()
+        self._progress_bar.setVisible(False)
+        self._progress_bar.setTextVisible(True)
+        self._progress_bar.setFormat("%v / %m")
+        progress_bar_layout.addWidget(self._progress_bar)
 
         # Elapsed time label
         self._time_label = QLabel("")
         self._time_label.setVisible(False)
-        progress_layout.addWidget(self._time_label)
+        self._time_label.setMinimumWidth(80)
+        progress_bar_layout.addWidget(self._time_label)
 
         self._cancel_btn = QPushButton("Cancel")
         self._cancel_btn.setVisible(False)
         self._cancel_btn.clicked.connect(self._on_cancel_merge)
-        progress_layout.addWidget(self._cancel_btn)
+        progress_bar_layout.addWidget(self._cancel_btn)
+
+        progress_layout.addLayout(progress_bar_layout)
+
+        # Progress info (current file name)
+        self._progress_label = QLabel("")
+        self._progress_label.setVisible(False)
+        progress_layout.addWidget(self._progress_label)
 
         layout.addLayout(progress_layout)
 
@@ -322,8 +334,11 @@ class MainWindow(QMainWindow):
 
     def _on_merge_started(self):
         self._spinner_label.setVisible(True)
+        self._progress_bar.setVisible(True)
+        self._progress_bar.setValue(0)
         self._time_label.setVisible(True)
         self._cancel_btn.setVisible(True)
+        self._progress_label.setVisible(True)
         self._progress_label.setText("Starting merge...")
 
         # Start timer for spinner and elapsed time
@@ -334,8 +349,10 @@ class MainWindow(QMainWindow):
         self._update_ui_state()
 
     def _on_merge_progress(self, current: int, total: int, filename: str):
+        self._progress_bar.setMaximum(total)
+        self._progress_bar.setValue(current)
         name = Path(filename).name
-        self._progress_label.setText(f"Merging {current}/{total}: {name}")
+        self._progress_label.setText(f"Merging: {name}")
 
     def _on_merge_finished(self, result: MergeResult):
         # Stop timer
@@ -346,8 +363,10 @@ class MainWindow(QMainWindow):
         elapsed_str = self._format_elapsed_time(elapsed)
 
         self._spinner_label.setVisible(False)
+        self._progress_bar.setVisible(False)
         self._time_label.setVisible(False)
         self._cancel_btn.setVisible(False)
+        self._progress_label.setVisible(False)
         self._progress_label.setText("")
         self._update_ui_state()
 
