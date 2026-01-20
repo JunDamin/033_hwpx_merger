@@ -9,5 +9,7 @@ dependencies = [
     "hwpapi>=0.0.2.4",
 ]
 
-[project.scripts]
-hwp-merge = "app.main:main"
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.0.0",
+]
