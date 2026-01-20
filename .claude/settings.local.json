@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv add:*)",
+      "Bash(uv run pyinstaller:*)",
+      "Bash(dir:*)",
+      "Bash(uv sync:*)",
+      "Bash(uv run python:*)",
+      "Bash(echo:*)"
+    ]
+  }
+}
