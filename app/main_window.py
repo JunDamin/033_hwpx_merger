@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -5,7 +6,7 @@ from PySide6.QtWidgets import (
     QLabel, QMessageBox, QMenu, QStatusBar
 )
 from PySide6.QtGui import QUndoStack, QAction, QKeySequence
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from app.model.file_list_model import FileListModel
 from app.view.file_list_view import FileListView
@@ -17,6 +18,8 @@ from app.utils.file_utils import filter_valid_files
 
 
 class MainWindow(QMainWindow):
+    SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("HWP Merge Tool")
@@ -26,6 +29,12 @@ class MainWindow(QMainWindow):
         self._undo_stack = QUndoStack(self)
         self._model = FileListModel()
         self._merge_controller = MergeController(self)
+
+        # Timer for spinner and elapsed time
+        self._spinner_index = 0
+        self._merge_start_time = 0.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._update_spinner)
 
         self._setup_ui()
         self._setup_toolbar()
@@ -50,12 +59,22 @@ class MainWindow(QMainWindow):
         # Progress area
         progress_layout = QHBoxLayout()
 
+        # Spinner label
+        self._spinner_label = QLabel("")
+        self._spinner_label.setFixedWidth(20)
+        self._spinner_label.setVisible(False)
+        progress_layout.addWidget(self._spinner_label)
+
+        # Progress info (file count and elapsed time)
         self._progress_label = QLabel("")
         progress_layout.addWidget(self._progress_label)
 
-        self._progress_bar = QProgressBar()
-        self._progress_bar.setVisible(False)
-        progress_layout.addWidget(self._progress_bar)
+        progress_layout.addStretch()
+
+        # Elapsed time label
+        self._time_label = QLabel("")
+        self._time_label.setVisible(False)
+        progress_layout.addWidget(self._time_label)
 
         self._cancel_btn = QPushButton("Cancel")
         self._cancel_btn.setVisible(False)
@@ -178,6 +197,25 @@ class MainWindow(QMainWindow):
         else:
             self._statusbar.showMessage(f"{count} file(s)")
 
+    def _format_elapsed_time(self, seconds: float) -> str:
+        """Format elapsed time as MM:SS or HH:MM:SS."""
+        seconds = int(seconds)
+        if seconds < 3600:
+            return f"{seconds // 60:02d}:{seconds % 60:02d}"
+        else:
+            hours = seconds // 3600
+            minutes = (seconds % 3600) // 60
+            secs = seconds % 60
+            return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+    def _update_spinner(self):
+        """Update spinner animation and elapsed time."""
+        self._spinner_index = (self._spinner_index + 1) % len(self.SPINNER_FRAMES)
+        self._spinner_label.setText(self.SPINNER_FRAMES[self._spinner_index])
+
+        elapsed = time.time() - self._merge_start_time
+        self._time_label.setText(f"Elapsed: {self._format_elapsed_time(elapsed)}")
+
     def _on_add_files(self):
         files, _ = QFileDialog.getOpenFileNames(
             self,
@@ -247,20 +285,32 @@ class MainWindow(QMainWindow):
         self._merge_controller.cancel()
 
     def _on_merge_started(self):
-        self._progress_bar.setVisible(True)
-        self._progress_bar.setValue(0)
+        self._spinner_label.setVisible(True)
+        self._time_label.setVisible(True)
         self._cancel_btn.setVisible(True)
         self._progress_label.setText("Starting merge...")
+
+        # Start timer for spinner and elapsed time
+        self._merge_start_time = time.time()
+        self._spinner_index = 0
+        self._timer.start(100)  # Update every 100ms
+
         self._update_ui_state()
 
     def _on_merge_progress(self, current: int, total: int, filename: str):
-        self._progress_bar.setMaximum(total)
-        self._progress_bar.setValue(current)
         name = Path(filename).name
         self._progress_label.setText(f"Merging {current}/{total}: {name}")
 
     def _on_merge_finished(self, result: MergeResult):
-        self._progress_bar.setVisible(False)
+        # Stop timer
+        self._timer.stop()
+
+        # Calculate total elapsed time
+        elapsed = time.time() - self._merge_start_time
+        elapsed_str = self._format_elapsed_time(elapsed)
+
+        self._spinner_label.setVisible(False)
+        self._time_label.setVisible(False)
         self._cancel_btn.setVisible(False)
         self._progress_label.setText("")
         self._update_ui_state()
@@ -269,7 +319,9 @@ class MainWindow(QMainWindow):
             QMessageBox.information(
                 self,
                 "Merge Complete",
-                f"Successfully merged {result.files_merged} files.\n\nSaved to:\n{result.output_path}"
+                f"Successfully merged {result.files_merged} files.\n\n"
+                f"Time: {elapsed_str}\n\n"
+                f"Saved to:\n{result.output_path}"
             )
         else:
             error_msg = result.error_message or "Unknown error"
@@ -277,6 +329,7 @@ class MainWindow(QMainWindow):
                 error_msg += f"\n\nFailed file: {result.failed_file}"
             if result.files_merged > 0:
                 error_msg += f"\n\n{result.files_merged} file(s) were merged before the error."
+            error_msg += f"\n\nTime: {elapsed_str}"
 
             QMessageBox.critical(
                 self,
