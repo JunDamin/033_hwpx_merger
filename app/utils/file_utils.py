@@ -12,3 +12,30 @@ def is_valid_hwp_file(path: str) -> bool:
 def filter_valid_files(paths: list[str]) -> list[str]:
     """Filter a list of paths to only include valid HWP/HWPX files."""
     return [p for p in paths if is_valid_hwp_file(p)]
+
+
+def scan_folder_for_hwp_files(folder_path: str, recursive: bool = False) -> list[str]:
+    """Scan a folder for HWP/HWPX files, sorted by filename."""
+    folder = Path(folder_path)
+    if not folder.is_dir():
+        return []
+
+    files = []
+    glob_func = folder.rglob if recursive else folder.glob
+    for ext in ("*.hwp", "*.hwpx", "*.HWP", "*.HWPX"):
+        files.extend(glob_func(ext))
+
+    files.sort(key=lambda f: f.name.lower())
+    return [str(f) for f in files]
+
+
+def collect_files_from_paths(paths: list[str], recursive: bool = False) -> list[str]:
+    """Collect HWP/HWPX files from a list of file and folder paths."""
+    result = []
+    for path in paths:
+        p = Path(path)
+        if p.is_dir():
+            result.extend(scan_folder_for_hwp_files(path, recursive))
+        elif is_valid_hwp_file(path):
+            result.append(path)
+    return result

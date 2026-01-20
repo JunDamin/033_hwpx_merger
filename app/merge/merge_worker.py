@@ -52,11 +52,40 @@ class MergeWorker(QObject):
 
         try:
             session.start()
-            session.create_new()
 
             total = len(self._file_paths)
 
-            for i, file_path in enumerate(self._file_paths):
+            # Open first file as base document
+            first_file = self._file_paths[0]
+            self.progress.emit(1, total, first_file)
+
+            if self._cancelled:
+                logger.info("Merge cancelled by user")
+                session.close()
+                self.finished.emit(MergeResult(
+                    success=False,
+                    error_message="Merge cancelled",
+                    files_merged=files_merged
+                ))
+                return
+
+            try:
+                session.open_file(first_file)
+                files_merged = 1
+                logger.info(f"Opened first file as base: {first_file}")
+            except HwpSessionError as e:
+                logger.error(f"Failed to open first file {first_file}: {e}")
+                session.close()
+                self.finished.emit(MergeResult(
+                    success=False,
+                    error_message=str(e),
+                    failed_file=first_file,
+                    files_merged=0
+                ))
+                return
+
+            # Insert remaining files
+            for i, file_path in enumerate(self._file_paths[1:], start=2):
                 if self._cancelled:
                     logger.info("Merge cancelled by user")
                     session.close()
@@ -67,7 +96,7 @@ class MergeWorker(QObject):
                     ))
                     return
 
-                self.progress.emit(i + 1, total, file_path)
+                self.progress.emit(i, total, file_path)
 
                 try:
                     session.move_to_end()

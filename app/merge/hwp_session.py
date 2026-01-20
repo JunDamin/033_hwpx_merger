@@ -32,6 +32,20 @@ class HwpSession:
         except Exception as e:
             raise HwpSessionError(f"Failed to create new document: {e}") from e
 
+    def open_file(self, path: str) -> None:
+        if self._hwp is None:
+            raise HwpSessionError("HWP session not started")
+
+        file_path = Path(path)
+        if not file_path.exists():
+            raise HwpSessionError(f"File not found: {path}")
+
+        try:
+            self._hwp.open(str(file_path))
+            logger.info(f"Opened file: {path}")
+        except Exception as e:
+            raise HwpSessionError(f"Failed to open file '{path}': {e}") from e
+
     def move_to_end(self) -> None:
         if self._hwp is None:
             raise HwpSessionError("HWP session not started")

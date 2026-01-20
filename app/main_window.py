@@ -15,7 +15,7 @@ from app.view.file_item_delegate import FileItemDelegate
 from app.commands import InsertFilesCommand, RemoveFilesCommand, SortCommand
 from app.merge.merge_controller import MergeController
 from app.merge.merge_worker import MergeResult, MergeOptions
-from app.utils.file_utils import filter_valid_files
+from app.utils.file_utils import filter_valid_files, scan_folder_for_hwp_files
 
 
 class MainWindow(QMainWindow):
@@ -146,6 +146,19 @@ class MainWindow(QMainWindow):
         self._add_action.triggered.connect(self._on_add_files)
         toolbar.addAction(self._add_action)
 
+        # Add folder
+        self._add_folder_action = QAction("Add Folder", self)
+        self._add_folder_action.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        self._add_folder_action.triggered.connect(self._on_add_folder)
+        toolbar.addAction(self._add_folder_action)
+
+        # Include subfolders checkbox
+        self._chk_subfolders = QCheckBox("하위 폴더 포함")
+        self._chk_subfolders.setChecked(False)
+        self._chk_subfolders.setToolTip("Include files from subfolders when adding a folder")
+        self._chk_subfolders.toggled.connect(self._on_subfolder_option_changed)
+        toolbar.addWidget(self._chk_subfolders)
+
         # Remove selected
         self._remove_action = QAction("Remove", self)
         self._remove_action.setShortcut(QKeySequence.Delete)
@@ -226,6 +239,7 @@ class MainWindow(QMainWindow):
         self._clear_action.setEnabled(has_files and not is_merging)
         self._merge_btn.setEnabled(has_files and not is_merging)
         self._add_action.setEnabled(not is_merging)
+        self._add_folder_action.setEnabled(not is_merging)
         self._view.setEnabled(not is_merging)
 
         self._update_status_message()
@@ -271,6 +285,35 @@ class MainWindow(QMainWindow):
                 cmd = InsertFilesCommand(self._model, row, valid_files)
                 self._undo_stack.push(cmd)
 
+    def _on_add_folder(self):
+        folder = QFileDialog.getExistingDirectory(
+            self,
+            "Select Folder",
+            "",
+            QFileDialog.ShowDirsOnly
+        )
+
+        if folder:
+            recursive = self._chk_subfolders.isChecked()
+            file_paths = scan_folder_for_hwp_files(folder, recursive)
+
+            if file_paths:
+                row = self._model.rowCount()
+                cmd = InsertFilesCommand(self._model, row, file_paths)
+                self._undo_stack.push(cmd)
+
+                self._statusbar.showMessage(f"Added {len(file_paths)} file(s) from folder")
+            else:
+                QMessageBox.information(
+                    self,
+                    "No Files Found",
+                    "No HWP/HWPX files found in the selected folder."
+                )
+
+    def _on_subfolder_option_changed(self):
+        """Update the view's recursive folder scan setting."""
+        self._view.set_recursive_folder_scan(self._chk_subfolders.isChecked())
+
     def _on_remove_selected(self):
         item_ids = self._view.get_selected_item_ids()
         if item_ids:
@@ -306,8 +349,8 @@ class MainWindow(QMainWindow):
         output_path, _ = QFileDialog.getSaveFileName(
             self,
             "Save Merged Document",
-            "",
-            "HWP Files (*.hwp);;HWPX Files (*.hwpx);;All Files (*)"
+            "병합본",
+            "HWPX Files (*.hwpx);;HWP Files (*.hwp);;All Files (*)"
         )
 
         if not output_path:

@@ -2,9 +2,11 @@ from PySide6.QtWidgets import QListView, QAbstractItemView
 from PySide6.QtCore import Qt, QPoint, Signal
 from PySide6.QtGui import QPainter, QPen, QDragEnterEvent, QDragMoveEvent, QDropEvent, QUndoStack
 
+from pathlib import Path
+
 from app.model.file_list_model import FileListModel
 from app.commands import InsertFilesCommand, MoveItemsCommand
-from app.utils.file_utils import filter_valid_files
+from app.utils.file_utils import collect_files_from_paths
 
 
 class FileListView(QListView):
@@ -23,6 +25,11 @@ class FileListView(QListView):
 
         self._drop_row: int | None = None
         self._is_internal_drag = False
+        self._recursive_folder_scan = False
+
+    def set_recursive_folder_scan(self, enabled: bool):
+        """Set whether to scan subfolders when adding folders."""
+        self._recursive_folder_scan = enabled
 
     def model(self) -> FileListModel:
         return super().model()
@@ -36,8 +43,12 @@ class FileListView(QListView):
         elif mime.hasUrls():
             urls = mime.urls()
             paths = [u.toLocalFile() for u in urls if u.isLocalFile()]
-            valid = filter_valid_files(paths)
-            if valid:
+            # Accept if any path is a folder or valid HWP file
+            has_valid = any(
+                Path(p).is_dir() or Path(p).suffix.lower() in (".hwp", ".hwpx")
+                for p in paths
+            )
+            if has_valid:
                 self._is_internal_drag = False
                 event.acceptProposedAction()
             else:
@@ -63,6 +74,10 @@ class FileListView(QListView):
         mime = event.mimeData()
         target_row = self._drop_row
 
+        # Reset state first to prevent double processing
+        self._drop_row = None
+        drop_handled = False
+
         if self._is_internal_drag and mime.hasFormat(FileListModel.MIME_TYPE):
             data = bytes(mime.data(FileListModel.MIME_TYPE)).decode()
             item_ids = data.split(",") if data else []
@@ -71,24 +86,25 @@ class FileListView(QListView):
                 cmd = MoveItemsCommand(self.model(), item_ids, target_row)
                 self._undo_stack.push(cmd)
 
-            event.acceptProposedAction()
+            drop_handled = True
 
         elif mime.hasUrls():
             urls = mime.urls()
             paths = [u.toLocalFile() for u in urls if u.isLocalFile()]
-            valid_paths = filter_valid_files(paths)
+            valid_paths = collect_files_from_paths(paths, self._recursive_folder_scan)
 
             if valid_paths:
                 cmd = InsertFilesCommand(self.model(), target_row, valid_paths)
                 self._undo_stack.push(cmd)
                 self.files_dropped.emit(valid_paths)
 
-            event.acceptProposedAction()
+            drop_handled = True
 
+        if drop_handled:
+            event.accept()
         else:
             event.ignore()
 
-        self._drop_row = None
         self._is_internal_drag = False
         self.viewport().update()
 
