@@ -20,10 +20,11 @@ def scan_folder_for_hwp_files(folder_path: str, recursive: bool = False) -> list
     if not folder.is_dir():
         return []
 
-    files = []
+    files: list[Path] = []
     glob_func = folder.rglob if recursive else folder.glob
-    for ext in ("*.hwp", "*.hwpx", "*.HWP", "*.HWPX"):
-        files.extend(glob_func(ext))
+    for entry in glob_func("*"):
+        if entry.is_file() and entry.suffix.lower() in VALID_EXTENSIONS:
+            files.append(entry)
 
     files.sort(key=lambda f: f.name.lower())
     return [str(f) for f in files]
