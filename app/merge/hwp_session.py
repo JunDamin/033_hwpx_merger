@@ -42,7 +42,14 @@ class HwpSession:
         except Exception as e:
             raise HwpSessionError(f"Failed to move to end: {e}") from e
 
-    def insert_file(self, path: str) -> None:
+    def insert_file(
+        self,
+        path: str,
+        keep_charshape: bool = True,
+        keep_parashape: bool = True,
+        keep_section: bool = True,
+        keep_style: bool = True,
+    ) -> None:
         if self._hwp is None:
             raise HwpSessionError("HWP session not started")
 
@@ -52,11 +59,11 @@ class HwpSession:
 
         try:
             self._hwp.insert_file(
-                fpath=str(file_path), 
-                keep_charshape=True,
-                keep_parashape=True,
-                keep_section=True,
-                keep_style=True,
+                fpath=str(file_path),
+                keep_charshape=keep_charshape,
+                keep_parashape=keep_parashape,
+                keep_section=keep_section,
+                keep_style=keep_style,
             )
             logger.info(f"Inserted file: {path}")
         except Exception as e:

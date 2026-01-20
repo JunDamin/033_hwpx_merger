@@ -8,6 +8,14 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
+class MergeOptions:
+    keep_charshape: bool = False
+    keep_parashape: bool = False
+    keep_section: bool = False
+    keep_style: bool = False
+
+
+@dataclass
 class MergeResult:
     success: bool
     output_path: str | None = None
@@ -20,10 +28,11 @@ class MergeWorker(QObject):
     progress = Signal(int, int, str)  # current, total, filename
     finished = Signal(MergeResult)
 
-    def __init__(self, file_paths: list[str], output_path: str):
+    def __init__(self, file_paths: list[str], output_path: str, options: MergeOptions | None = None):
         super().__init__()
         self._file_paths = file_paths
         self._output_path = output_path
+        self._options = options or MergeOptions()
         self._cancelled = False
 
     def cancel(self):
@@ -74,7 +83,13 @@ class MergeWorker(QObject):
                     return
 
                 try:
-                    session.insert_file(file_path)
+                    session.insert_file(
+                        file_path,
+                        keep_charshape=self._options.keep_charshape,
+                        keep_parashape=self._options.keep_parashape,
+                        keep_section=self._options.keep_section,
+                        keep_style=self._options.keep_style,
+                    )
                     files_merged += 1
                 except HwpSessionError as e:
                     logger.error(f"Failed to insert file {file_path}: {e}")

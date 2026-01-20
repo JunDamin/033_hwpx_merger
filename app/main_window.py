@@ -3,7 +3,8 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QToolBar, QPushButton, QFileDialog, QProgressBar,
-    QLabel, QMessageBox, QMenu, QStatusBar
+    QLabel, QMessageBox, QMenu, QStatusBar, QCheckBox,
+    QGroupBox
 )
 from PySide6.QtGui import QUndoStack, QAction, QKeySequence
 from PySide6.QtCore import Qt, QTimer
@@ -13,7 +14,7 @@ from app.view.file_list_view import FileListView
 from app.view.file_item_delegate import FileItemDelegate
 from app.commands import InsertFilesCommand, RemoveFilesCommand, SortCommand
 from app.merge.merge_controller import MergeController
-from app.merge.merge_worker import MergeResult
+from app.merge.merge_worker import MergeResult, MergeOptions
 from app.utils.file_utils import filter_valid_files
 
 
@@ -82,6 +83,33 @@ class MainWindow(QMainWindow):
         progress_layout.addWidget(self._cancel_btn)
 
         layout.addLayout(progress_layout)
+
+        # Merge options
+        options_group = QGroupBox("Merge Options")
+        options_layout = QHBoxLayout(options_group)
+
+        self._chk_charshape = QCheckBox("글자 모양 유지")
+        self._chk_charshape.setChecked(False)
+        self._chk_charshape.setToolTip("Preserve character formatting (font, size, color, etc.)")
+        options_layout.addWidget(self._chk_charshape)
+
+        self._chk_parashape = QCheckBox("문단 모양 유지")
+        self._chk_parashape.setChecked(False)
+        self._chk_parashape.setToolTip("Preserve paragraph formatting (alignment, spacing, etc.)")
+        options_layout.addWidget(self._chk_parashape)
+
+        self._chk_section = QCheckBox("쪽 모양 유지")
+        self._chk_section.setChecked(False)
+        self._chk_section.setToolTip("Preserve section structure (page layout, columns, etc.)")
+        options_layout.addWidget(self._chk_section)
+
+        self._chk_style = QCheckBox("스타일 유지")
+        self._chk_style.setChecked(False)
+        self._chk_style.setToolTip("Preserve document styles")
+        options_layout.addWidget(self._chk_style)
+
+        options_layout.addStretch()
+        layout.addWidget(options_group)
 
         # Bottom buttons
         btn_layout = QHBoxLayout()
@@ -278,8 +306,16 @@ class MainWindow(QMainWindow):
         if path.suffix.lower() not in (".hwp", ".hwpx"):
             output_path = str(path.with_suffix(".hwp"))
 
+        # Get merge options from checkboxes
+        options = MergeOptions(
+            keep_charshape=self._chk_charshape.isChecked(),
+            keep_parashape=self._chk_parashape.isChecked(),
+            keep_section=self._chk_section.isChecked(),
+            keep_style=self._chk_style.isChecked(),
+        )
+
         file_paths = self._model.get_paths()
-        self._merge_controller.start_merge(file_paths, output_path)
+        self._merge_controller.start_merge(file_paths, output_path, options)
 
     def _on_cancel_merge(self):
         self._merge_controller.cancel()

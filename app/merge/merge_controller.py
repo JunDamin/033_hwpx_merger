@@ -1,7 +1,7 @@
 import logging
 from PySide6.QtCore import QObject, QThread, Signal
 
-from app.merge.merge_worker import MergeWorker, MergeResult
+from app.merge.merge_worker import MergeWorker, MergeResult, MergeOptions
 
 logger = logging.getLogger(__name__)
 
@@ -20,13 +20,13 @@ class MergeController(QObject):
     def is_running(self) -> bool:
         return self._thread is not None and self._thread.isRunning()
 
-    def start_merge(self, file_paths: list[str], output_path: str):
+    def start_merge(self, file_paths: list[str], output_path: str, options: MergeOptions | None = None):
         if self.is_running:
             logger.warning("Merge already in progress")
             return
 
         self._thread = QThread()
-        self._worker = MergeWorker(file_paths, output_path)
+        self._worker = MergeWorker(file_paths, output_path, options)
         self._worker.moveToThread(self._thread)
 
         self._thread.started.connect(self._worker.run)
