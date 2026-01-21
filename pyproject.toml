@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pyside6>=6.6.0",
-    "hwpapi>=0.0.2.4",
+    "hwpapi>=0.0.2.5",
 ]
 
 [dependency-groups]

@@ -39,7 +39,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "hwpapi", specifier = ">=0.0.2.4" },
+    { name = "hwpapi", specifier = ">=0.0.2.5" },
     { name = "pyside6", specifier = ">=6.6.0" },
 ]
 
@@ -48,14 +48,14 @@ dev = [{ name = "pyinstaller", specifier = ">=6.0.0" }]
 
 [[package]]
 name = "hwpapi"
-version = "0.0.2.4"
+version = "0.0.2.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastcore" },
     { name = "pywin32" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/42/15733b3eb06fa8cd2f849e9b139bf9c57b431f5e5cb427ca75b0aa678879/hwpapi-0.0.2.4-py3-none-win_amd64.whl", hash = "sha256:304e8befa1e4a54bd88f27b203135b38ecd77dc5b6652f1d945b5384f2787cc7", size = 220195, upload-time = "2026-01-09T22:52:58.821Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/44/8d5a928c24d98f92864777b4f954d17359d214a733d58e1727fcf80e9976/hwpapi-0.0.2.5-py3-none-win_amd64.whl", hash = "sha256:23a9d53d083ccb8ea2f462c961f664d592493a7ec481e18f0038bbb05561cabd", size = 224433, upload-time = "2026-01-21T02:22:34.235Z" },
 ]
 
 [[package]]
