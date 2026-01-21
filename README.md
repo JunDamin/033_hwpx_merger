@@ -4,14 +4,37 @@ A Windows application for merging multiple HWP/HWPX documents into a single docu
 
 ## Features
 
+### File Management
 - Merge multiple `.hwp` and `.hwpx` files into one document
 - Drag & drop files from Windows Explorer
+- Drag & drop folders to add all HWP/HWPX files within
 - Reorder files via drag & drop within the list
-- Undo/Redo support for all operations
-- Sort files by name, path, modified time, etc.
-- Visual duplicate file indicators
+- Visual drop indicator when dragging between items
+- Sort files by name, path, modified time, created time, or file size
+- Visual duplicate file indicators (orange badge for duplicate paths)
+
+### Merge Options
+Control how formatting is preserved when merging:
+- **Keep character formatting** (font, size, color, etc.)
+- **Keep paragraph formatting** (alignment, spacing, indentation)
+- **Keep section/page formatting** (page layout, margins, columns)
+- **Keep styles** (preserve document styles)
+
+### Folder Scanning
+- Add entire folders via "Add Folder" toolbar button
+- Toggle "Include subfolders" to scan recursively
+- Files sorted alphabetically when added from folder
+
+### Undo/Redo
+- Full undo/redo support for all operations
+- Insert, remove, move, and sort actions are all undoable
+- Multi-item operations undo in one step
+
+### Merge Execution
 - Background merge processing with progress updates
-- Preserves original document section structure
+- Animated spinner and elapsed time display
+- Cancel merge at any time (cooperative cancellation)
+- Success dialog with options to open output folder or clear list
 
 ## Requirements
 
@@ -55,9 +78,21 @@ uv run python -m app.main
 ### How to use
 
 1. Drag and drop `.hwp` or `.hwpx` files into the application window
+   - Or use "Add Files" / "Add Folder" from the toolbar
 2. Reorder files by dragging them within the list (top to bottom = merge order)
-3. Click the merge button to combine all files
-4. Save the merged document
+3. Configure merge options (character/paragraph/section/style preservation)
+4. Click the "Merge" button to combine all files
+5. Choose output location and save the merged document
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+O` | Add files |
+| `Ctrl+Shift+O` | Add folder |
+| `Delete` | Remove selected files |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Y` | Redo |
 
 ## Building with PyInstaller
 
@@ -80,7 +115,7 @@ uv run pyinstaller --onefile --windowed --name "HWP_Merger" app/main.py
 | `--onefile` | Create a single executable file |
 | `--windowed` | Hide console window (GUI app) |
 | `--icon=icon.ico` | Add custom icon (optional) |
-| `--add-data "empty.hwp;."` | Include template file |
+| `--add-data "templates/empty.hwp;templates"` | Include template file |
 
 ### Example with all options
 
@@ -95,16 +130,36 @@ The built executable will be in the `dist/` folder.
 ```
 033_hwpx_merger/
 ├── app/
-│   ├── main.py              # Application entry point
-│   ├── main_window.py       # Main window UI
+│   ├── main.py                     # Application entry point
+│   ├── main_window.py              # Main window UI
+│   │
 │   ├── model/
-│   │   └── file_list_model.py   # File list data model
-│   └── view/
-│       └── file_list_view.py    # Custom list view with drag & drop
+│   │   └── file_list_model.py      # FileItem, FileListModel
+│   │
+│   ├── view/
+│   │   ├── file_list_view.py       # Custom list view with drag & drop
+│   │   └── file_item_delegate.py   # Custom item rendering
+│   │
+│   ├── commands/
+│   │   ├── insert_command.py       # InsertFilesCommand
+│   │   ├── move_command.py         # RemoveFilesCommand, MoveItemsCommand, ReorderCommand
+│   │   └── sort_command.py         # SortCommand
+│   │
+│   ├── merge/
+│   │   ├── merge_controller.py     # Merge lifecycle management
+│   │   ├── merge_worker.py         # Background merge worker
+│   │   └── hwp_session.py          # hwpapi wrapper
+│   │
+│   └── utils/
+│       ├── file_utils.py           # File validation and folder scanning
+│       └── resource_utils.py       # PyInstaller resource path handling
+│
 ├── templates/
-│   └── empty.hwp            # Empty template for merge base
-├── pyproject.toml           # Project configuration
-├── CLAUDE.md                # Development guidelines
+│   └── empty.hwp                   # Empty template (optional)
+│
+├── pyproject.toml                  # Project configuration
+├── CLAUDE.md                       # Development guidelines
+├── PRD.md                          # Product requirements
 └── README.md
 ```
 
@@ -130,10 +185,11 @@ uv run pytest
 
 ## Technical Notes
 
-- Merging starts from an empty template document to ensure original files are never modified
-- Files are inserted sequentially using the `APPEND_TO_END` strategy
-- Section structure from original documents is preserved
+- The first file in the list becomes the base document
+- Remaining files are inserted sequentially at the document end
 - Merge operations run in a background thread to keep UI responsive
+- Original files are never modified; only the output file is created
+- Cancellation is cooperative (checked between file insertions)
 
 ## License
 

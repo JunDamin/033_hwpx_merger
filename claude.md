@@ -24,21 +24,19 @@ It only manages **ordering, inserting, and merging files**.
 
 ### 2.1 Base Document
 
-- Merging MUST start from a **completely new document**
-- Implementation MUST use a **truly empty template file**:
-  - e.g. `empty.hwp` or `empty.hwpx`
-- The template must be copied/opened as the merge base
+- Merging starts by **opening the first file** in the list as the base document
+- Remaining files are inserted sequentially
 - **Original input files must never be modified**
 
 ### 2.2 Insertion Policy (FINAL DECISION)
 
 **Policy name**: `APPEND_TO_END`
 
-For every file insertion:
+For every file insertion (after the first):
 
 1. Move cursor to the **end of the document**
-2. Call `insert_file(path)`
-3. The inserted document will appear on a **new page after the previous content**
+2. Call `insert_file(path, ...)` with formatting options
+3. The inserted document will appear after the previous content
 
 This is the ONLY supported strategy.
 Reverse-order insertion is NOT used.
@@ -47,7 +45,7 @@ Reverse-order insertion is NOT used.
 
 - Original **section structure MUST be preserved**
 - No artificial page breaks or section manipulation is allowed
-- The tool relies on HWP engine’s native `insert_file` behavior
+- The tool relies on HWP engine's native `insert_file` behavior
 - If section integrity is partially affected due to HWP limitations:
   - Log it
   - Do NOT attempt destructive fixes
@@ -68,11 +66,12 @@ Reverse-order insertion is NOT used.
 
 ### 4.1 File List
 
-- Files are displayed in a list (QListView recommended)
+- Files are displayed in a list (QListView)
 - List order = merge order (top → bottom)
 - Files can be added by:
   - Drag & Drop from file explorer
-  - File dialog (optional)
+  - File dialog ("Add Files")
+  - Folder dialog ("Add Folder") with optional subfolder scanning
 
 ### 4.2 Drag & Drop (CRITICAL UX)
 
@@ -82,7 +81,7 @@ Reverse-order insertion is NOT used.
   - At the end
   - **Between existing items**
 - When hovering between two items:
-  - A **visual insertion indicator** (line or highlight) MUST be shown
+  - A **visual insertion indicator** (blue line) MUST be shown
 - Drop inserts files at that exact position
 
 #### Internal Drag (Reordering)
@@ -98,7 +97,7 @@ Reverse-order insertion is NOT used.
 - Definition (v1):
   - Same normalized absolute path
 - Duplicate items MUST be visually distinguished:
-  - Different background color, bar, badge, or icon
+  - Light yellow background + orange left badge
 - No automatic deduplication
 
 ---
@@ -108,10 +107,11 @@ Reverse-order insertion is NOT used.
 Undo/Redo MUST be supported using `QUndoStack`.
 
 Undoable actions include:
-- File insertion
-- File removal
-- Reordering (drag & drop)
-- Sorting
+- File insertion (`InsertFilesCommand`)
+- File removal (`RemoveFilesCommand`)
+- Reordering via drag & drop (`MoveItemsCommand`)
+- Explicit reordering (`ReorderCommand`)
+- Sorting (`SortCommand`)
 
 ### Rule:
 - Multi-item operations are undone in **one step**
@@ -148,10 +148,10 @@ Undoable actions include:
 
 1. Snapshot current file list (order is frozen)
 2. Start HWP session
-3. Open empty template as base document
-4. For each file in order:
+3. Open first file as base document
+4. For each remaining file in order:
    - Move cursor to document end
-   - Insert file
+   - Insert file with formatting options
    - Emit progress update
 5. Save output file
 6. Close HWP session
@@ -162,7 +162,7 @@ Undoable actions include:
   - Stop before next insertion
 - On cancel:
   - Do NOT save partial output
-  - Clean up temporary files
+  - Close HWP session cleanly
 
 ---
 
@@ -170,12 +170,14 @@ Undoable actions include:
 
 - If `insert_file` fails:
   - Default behavior: STOP merge and report error
-  - Optional mode: Skip failed file and continue (with log)
 - Common error cases:
   - File locked
   - Invalid format
   - HWP not installed
   - hwpapi connection failure
+- MergeResult includes:
+  - `files_merged` count for partial progress reporting
+  - `failed_file` path for error diagnosis
 
 ---
 
@@ -190,46 +192,140 @@ Undoable actions include:
 
 ## 10. Architecture Overview
 
-Recommended components:
+Application components:
 
 - `MainWindow` – UI & orchestration
-- `FileListModel` – QAbstractListModel
+- `FileListModel` – QAbstractListModel (stores `FileItem` list)
 - `FileListView` – custom drag & drop + insertion indicator
+- `FileItemDelegate` – custom item rendering with duplicate badge
 - `QUndoStack` – undo/redo
 - `MergeController` – manages merge lifecycle
 - `MergeWorker` – background merge execution
 - `HwpSession` – thin wrapper around hwpapi
 
+Utility modules:
+- `file_utils` – file validation and folder scanning
+- `resource_utils` – PyInstaller-compatible resource paths
+
 ---
 
-## 11. HwpSession Contract (IMPORTANT)
+## 11. Data Classes
+
+### FileItem
+```python
+class FileItem:
+    id: str           # UUID, unique identifier
+    path: str         # Normalized absolute path
+    name: str         # Filename (basename)
+    is_duplicate: bool  # True if path appears multiple times
+```
+
+### MergeOptions
+```python
+@dataclass
+class MergeOptions:
+    keep_charshape: bool = False   # Preserve character formatting
+    keep_parashape: bool = False   # Preserve paragraph formatting
+    keep_section: bool = False     # Preserve section/page formatting
+    keep_style: bool = False       # Preserve document styles
+```
+
+### MergeResult
+```python
+@dataclass
+class MergeResult:
+    success: bool
+    output_path: str | None = None
+    error_message: str | None = None
+    failed_file: str | None = None
+    files_merged: int = 0
+```
+
+---
+
+## 12. Command Pattern (QUndoCommand)
+
+All list modifications use the command pattern for undo/redo:
+
+| Command | File | Description |
+|---------|------|-------------|
+| `InsertFilesCommand` | `insert_command.py` | Insert files at a row |
+| `RemoveFilesCommand` | `move_command.py` | Remove files by ID |
+| `ReorderCommand` | `move_command.py` | Reorder by explicit ID lists |
+| `MoveItemsCommand` | `move_command.py` | Move items to target row (drag/drop) |
+| `SortCommand` | `sort_command.py` | Sort by key (name/path/modified/etc.) |
+
+Each command stores previous state and restores it on undo.
+
+---
+
+## 13. HwpSession Contract (IMPORTANT)
 
 ```python
+class HwpSessionError(Exception):
+    """Custom exception for HWP session errors."""
+    pass
+
+
 class HwpSession:
     def start(self) -> None:
-        pass
+        """Start hwpapi App instance."""
 
-    def open_base(self, template_path: str) -> None:
-        pass
+    def create_new(self) -> None:
+        """Create a new empty document."""
+
+    def open_file(self, path: str) -> None:
+        """Open an existing file as the active document."""
 
     def move_to_end(self) -> None:
-        """Must succeed before every insert_file call"""
+        """Move cursor to end of document. Must succeed before every insert_file call."""
 
-    def insert_file(self, path: str) -> None:
-        pass
+    def insert_file(
+        self,
+        path: str,
+        keep_charshape: bool = True,
+        keep_parashape: bool = True,
+        keep_section: bool = True,
+        keep_style: bool = True,
+    ) -> None:
+        """Insert file at cursor position with formatting options."""
 
     def save_as(self, out_path: str) -> None:
-        pass
+        """Save document to the specified path."""
 
     def close(self) -> None:
-        pass
-````
+        """Close session and quit HWP application."""
+
+    # Context manager support
+    def __enter__(self): ...
+    def __exit__(self, exc_type, exc_val, exc_tb): ...
+```
 
 Failure of `move_to_end()` MUST abort the merge.
 
 ---
 
-## 12. Explicit Non-Goals
+## 14. Utility Functions
+
+### file_utils.py
+```python
+VALID_EXTENSIONS = {".hwp", ".hwpx"}
+
+def is_valid_hwp_file(path: str) -> bool: ...
+def filter_valid_files(paths: list[str]) -> list[str]: ...
+def scan_folder_for_hwp_files(folder_path: str, recursive: bool = False) -> list[str]: ...
+def collect_files_from_paths(paths: list[str], recursive: bool = False) -> list[str]: ...
+```
+
+### resource_utils.py
+```python
+def get_resource_path(relative_path: str) -> str:
+    """Get path to bundled or local resource (PyInstaller compatible)."""
+```
+
+---
+
+## 15. Explicit Non-Goals
 
 * Editing document content
 * Mixing other formats (PDF, DOCX, etc.)
@@ -238,7 +334,7 @@ Failure of `move_to_end()` MUST abort the merge.
 
 ---
 
-## 13. Design Philosophy
+## 16. Design Philosophy
 
 * Predictability > clever tricks
 * Visual clarity for ordering > compact UI
@@ -249,4 +345,3 @@ Failure of `move_to_end()` MUST abort the merge.
 
 **Claude must not invent alternative merge strategies,
 reverse insertion logic, or automatic section modifications.**
-
